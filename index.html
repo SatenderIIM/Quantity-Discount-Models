@@ -1,0 +1,1982 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quantity Discount Models</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Spectral:ital,wght@0,400;0,500;0,600;0,700;1,500&family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    /* Ledger & cost-curve palette: deep indigo ink, warm parchment, clay-red accent,
+       ledger green for feasible states, brass gold reserved only for "the winner". */
+    --ink: #1B2A4A;
+    --ink-deep: #11192E;
+    --cream: #F7F2E7;
+    --cream-dim: #EDE4D2;
+    --paper-line: #DCD2B8;
+    --clay: #C8503D;
+    --clay-lt: #FBE6E1;
+    --clay-deep: #9C3825;
+    --ledger: #3D7A6E;
+    --ledger-lt: #E3EEEB;
+    --ledger-deep: #265349;
+    --gold: #D4AF6A;
+    --gold-lt: #FBF2E0;
+    --gold-deep: #A87E3B;
+    --ink-text: #2C2417;
+    --muted: #7A715C;
+    --mono: 'IBM Plex Mono', monospace;
+    --display: 'Spectral', serif;
+    --body: 'Inter', sans-serif;
+
+    /* Backwards-compatible aliases so every existing var(--x) reference below
+       still resolves correctly under the new palette without touching markup/JS. */
+    --teal-lt: var(--ledger-lt);
+    --teal-mid: var(--ledger);
+    --coral: var(--clay);
+    --coral-lt: var(--clay-lt);
+    --line: var(--paper-line);
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background-color: var(--cream);
+    color: var(--ink-text);
+    font-family: var(--body);
+    min-height: 100vh;
+    padding: 0 1rem 5rem;
+    background-image:
+      linear-gradient(var(--paper-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--paper-line) 1px, transparent 1px),
+      radial-gradient(circle at 50% 0%, rgba(212,175,106,0.10) 0%, transparent 55%);
+    background-size: 28px 28px, 28px 28px, 100% 100%;
+    background-attachment: fixed;
+    opacity: 0;
+    animation: pageIn 0.5s ease-out forwards;
+  }
+
+  @keyframes pageIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    body { animation: none; opacity: 1; }
+    * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  }
+
+  :focus-visible { outline: 2.5px solid var(--ledger); outline-offset: 2px; border-radius: 4px; }
+
+  .page { max-width: 880px; margin: 0 auto; }
+
+  .model-switcher {
+    display: flex; 
+    gap: 0.85rem; 
+    margin-bottom: 2rem; 
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  
+  .model-switcher label {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  
+  .model-switcher select {
+    font-family: var(--display);
+    font-weight: 600;
+    font-size: 1.02rem;
+    padding: 0.65rem 1rem;
+    border: 1.5px solid var(--ink);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--ink-deep);
+    outline: none;
+    transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+    cursor: pointer;
+    box-shadow: 0 1px 3px rgba(27,42,74,0.08);
+  }
+  
+  .model-switcher select:focus { border-color: var(--clay); box-shadow: 0 0 0 3px rgba(200,80,61,0.12); }
+  .model-switcher select:hover { box-shadow: 0 2px 6px rgba(27,42,74,0.14); }
+
+  .marquee {
+    background: var(--ink);
+    color: var(--cream);
+    border-radius: 0 0 22px 22px;
+    padding: 2.4rem 2rem 2.1rem;
+    margin: 0 -1rem 2rem;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 12px 28px -8px rgba(17,25,46,0.35);
+  }
+  
+  .marquee::before {
+    content: '';
+    position: absolute; inset: 0;
+    background-image: repeating-linear-gradient(135deg, rgba(212,175,106,0.07) 0px, rgba(212,175,106,0.07) 1.5px, transparent 1.5px, transparent 16px);
+    pointer-events: none;
+  }
+
+  /* Signature element: a quiet stepped "discount staircase" silhouette in the
+     corner of every header — the one visual motif unique to this subject. */
+  .marquee::after {
+    content: '';
+    position: absolute; right: 0; bottom: 0; width: 230px; height: 90px;
+    background:
+      linear-gradient(to top, rgba(212,175,106,0.16) 0 100%) 0% 100% / 16% 40% no-repeat,
+      linear-gradient(to top, rgba(212,175,106,0.16) 0 100%) 16% 100% / 16% 62% no-repeat,
+      linear-gradient(to top, rgba(212,175,106,0.16) 0 100%) 32% 100% / 16% 84% no-repeat,
+      linear-gradient(to top, rgba(212,175,106,0.16) 0 100%) 48% 100% / 16% 100% no-repeat;
+    pointer-events: none;
+  }
+  
+  .tag-row { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 1rem; position: relative; z-index: 1; }
+  
+  .price-tag {
+    font-family: var(--mono); font-size: 0.68rem; letter-spacing: 0.14em;
+    text-transform: uppercase; color: var(--ink-deep);
+    background: var(--gold); padding: 0.32rem 0.75rem 0.32rem 1.15rem;
+    border-radius: 0 4px 4px 0; position: relative; font-weight: 700;
+  }
+  
+  .price-tag::before {
+    content: ''; position: absolute; left: 6px; top: 50%; transform: translateY(-50%);
+    width: 5px; height: 5px; border-radius: 50%; background: var(--ink-deep);
+  }
+  
+  h1.game-title {
+    font-family: var(--display); font-weight: 600; font-size: clamp(2.1rem, 6vw, 3.2rem);
+    line-height: 1.05; letter-spacing: -0.01em; position: relative; z-index: 1;
+  }
+  
+  h1.game-title em { font-style: italic; color: var(--gold); font-weight: 500; }
+  
+  .marquee-sub {
+    margin-top: 0.8rem; font-size: 0.95rem; color: #C9CEDB; max-width: 540px;
+    line-height: 1.55; position: relative; z-index: 1; font-weight: 400;
+  }
+
+  .progress-rail {
+    display: flex; gap: 0.45rem; margin-bottom: 2rem; flex-wrap: wrap;
+  }
+  
+  .progress-step {
+    flex: 1; min-width: 110px;
+    background: #fff; border: 1.5px solid var(--paper-line);
+    border-radius: 9px; padding: 0.6rem 0.85rem;
+    font-family: var(--mono); font-size: 0.65rem; letter-spacing: 0.06em;
+    text-transform: uppercase; color: var(--muted);
+    transition: all 0.25s;
+  }
+  
+  .progress-step .ps-num { font-weight: 700; font-size: 0.82rem; display: block; margin-bottom: 0.18rem; font-family: var(--display); }
+  
+  .progress-step.active {
+    background: var(--ink); color: var(--gold-lt); border-color: var(--ink);
+    box-shadow: 0 3px 10px -3px rgba(27,42,74,0.4);
+  }
+  
+  .progress-step.active .ps-num { color: var(--gold); }
+  
+  .progress-step.done {
+    background: var(--ledger-lt); border-color: var(--ledger); color: var(--ledger-deep);
+  }
+  
+  .progress-step.done .ps-num::after { content: ' ✓'; }
+
+  .card {
+    background: #fff; border: 1px solid var(--paper-line); border-radius: 16px;
+    padding: 1.85rem; margin-bottom: 1.5rem;
+    box-shadow: 0 2px 10px -2px rgba(27,42,74,0.07);
+    transition: box-shadow 0.2s;
+  }
+  
+  .card-eyebrow {
+    font-family: var(--mono); font-size: 0.68rem; letter-spacing: 0.13em;
+    text-transform: uppercase; color: var(--clay-deep); margin-bottom: 0.45rem; font-weight: 700;
+  }
+  
+  .card-title {
+    font-family: var(--display); font-size: 1.55rem; font-weight: 600;
+    color: var(--ink-deep); margin-bottom: 0.55rem; letter-spacing: -0.01em;
+  }
+  
+  .card-desc { font-size: 0.89rem; color: var(--muted); line-height: 1.55; margin-bottom: 1.25rem; }
+
+  .reset-bar {
+    display: flex; justify-content: flex-end; align-items: center;
+    margin-bottom: 0.5rem;
+  }
+  .reset-bar button {
+    background: #fff; border: 1.5px solid var(--paper-line); color: var(--muted);
+    font-family: var(--body); font-size: 0.75rem; font-weight: 600;
+    padding: 0.4rem 0.95rem; border-radius: 999px; cursor: pointer;
+    transition: all 0.15s;
+  }
+  .reset-bar button:hover { border-color: var(--clay); color: var(--clay); background: var(--clay-lt); }
+
+  .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+  @media (max-width: 540px) { .field-grid { grid-template-columns: 1fr; } }
+
+  .field { display: flex; flex-direction: column; gap: 0.35rem; }
+  
+  .field label { font-size: 0.8rem; font-weight: 600; color: var(--ink-deep); }
+  
+  .field .hint { font-size: 0.7rem; color: var(--muted); font-family: var(--mono); }
+  
+  .field input, .field select {
+    font-family: var(--mono); font-size: 0.95rem; padding: 0.65rem 0.85rem;
+    border: 1.5px solid var(--paper-line); border-radius: 8px;
+    background: var(--cream); color: var(--ink-deep); outline: none;
+    transition: border-color 0.15s, background 0.15s, box-shadow 0.15s; width: 100%;
+  }
+  
+  .field input:focus { border-color: var(--ink); background: #fff; box-shadow: 0 0 0 3px rgba(27,42,74,0.08); }
+  
+  .field input.error { border-color: var(--clay); background: var(--clay-lt); }
+  
+  .err-msg { font-size: 0.72rem; color: var(--clay); display: none; font-family: var(--mono); }
+
+  .btn-row { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 1.1rem; }
+  
+  button { font-family: var(--body); font-size: 0.85rem; font-weight: 600; padding: 0.7rem 1.6rem; border-radius: 9px; border: none; cursor: pointer; transition: all 0.15s; }
+  
+  button:active { transform: scale(0.97); }
+  
+  .btn-primary { background: var(--ink); color: var(--gold-lt); box-shadow: 0 2px 8px -2px rgba(27,42,74,0.35); }
+  
+  .btn-primary:hover { background: var(--ink-deep); box-shadow: 0 4px 12px -2px rgba(27,42,74,0.45); }
+  
+  .btn-primary:disabled { background: #C9C2B2; color: #fff; cursor: not-allowed; box-shadow: none; }
+  
+  .btn-ghost { background: transparent; color: var(--muted); border: 1.5px solid var(--paper-line); }
+  
+  .btn-ghost:hover { border-color: var(--ink); color: var(--ink); }
+  
+  .btn-add { background: var(--ledger-lt); color: var(--ledger-deep); border: 1.5px solid var(--ledger); font-size: 0.8rem; padding: 0.55rem 1.15rem; font-weight: 700; }
+  
+  .btn-add:hover { background: var(--ledger); color: #fff; }
+
+  .tier-row {
+    display: grid; grid-template-columns: 28px 1fr 1fr 32px;
+    gap: 0.7rem; align-items: end; margin-bottom: 0.7rem;
+    padding: 0.7rem 0.7rem 0.7rem 0; border-radius: 8px;
+    position: relative;
+  }
+  
+  .tier-badge {
+    width: 28px; height: 28px; border-radius: 50%;
+    background: var(--ink); color: var(--gold);
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--mono); font-weight: 700; font-size: 0.78rem;
+    margin-bottom: 0.55rem;
+  }
+  
+  .tier-remove {
+    background: var(--clay-lt); color: var(--clay); border: 1px solid #F0C4BB;
+    border-radius: 7px; width: 32px; height: 38px; cursor: pointer; font-size: 0.9rem;
+    margin-bottom: 0.05rem; transition: all 0.15s;
+  }
+  
+  .tier-remove:hover { background: var(--clay); color: #fff; }
+
+  .hidden { display: none !important; }
+  
+  .screen { transition: opacity 0.3s; }
+  
+  .screen.hidden { opacity: 0; pointer-events: none; }
+
+  table {
+    width: 100%; border-collapse: collapse; margin-bottom: 1.5rem;
+    border: 1px solid var(--paper-line); border-radius: 10px; overflow: hidden;
+  }
+  
+  thead {
+    background: var(--ink); font-family: var(--mono); font-size: 0.7rem;
+    letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold-lt); font-weight: 600;
+  }
+  
+  th { padding: 0.75rem 0.8rem; text-align: left; border-bottom: 1.5px solid var(--paper-line); }
+  
+  td { padding: 0.72rem 0.8rem; border-bottom: 1px solid var(--paper-line); font-size: 0.85rem; }
+  
+  tbody tr:nth-child(even) { background: var(--cream-dim); }
+  
+  tbody tr:hover { background: var(--gold-lt); }
+  
+  tbody tr.best-row { background: var(--ledger-lt) !important; font-weight: 600; }
+  
+  .crown { color: var(--gold-deep); }
+
+  /* ════════ ATTEMPT TRACKER ════════ */
+  .attempt-tracker-row { display: flex; gap: 0.6rem; flex-wrap: wrap; margin: 1rem 0 1.4rem; }
+  .attempt-chip {
+    flex: 1; min-width: 120px; text-align: center;
+    padding: 0.6rem 0.7rem; border-radius: 9px; font-size: 0.78rem; font-weight: 500;
+    background: var(--cream-dim); border: 1.5px solid var(--paper-line); color: var(--muted);
+    font-family: var(--mono); transition: all 0.2s;
+  }
+  .attempt-chip.used { background: var(--ledger-lt); border-color: var(--ledger); color: var(--ledger-deep); font-weight: 700; }
+  .attempt-chip.current { background: var(--gold-lt); border-color: var(--gold); color: var(--gold-deep); font-weight: 700; box-shadow: 0 0 0 3px rgba(212,175,106,0.18); }
+
+  /* ════════ IN-GAME RESULT BANNER ════════ */
+  .result-banner {
+    border-radius: 11px; padding: 1.1rem 1.3rem; margin: 1rem 0;
+    display: flex; align-items: flex-start; gap: 0.85rem;
+  }
+  .result-banner.valid { background: var(--ledger-lt); border: 1.5px solid var(--ledger); }
+  .result-banner .rb-icon { font-size: 1.35rem; flex-shrink: 0; }
+  .result-banner .rb-text { flex: 1; }
+  .result-banner .rb-title { font-weight: 700; color: var(--ink-deep); font-size: 0.92rem; margin-bottom: 0.3rem; }
+  .result-banner .rb-detail { font-family: var(--mono); font-size: 0.78rem; color: var(--muted); }
+  .result-banner .rb-tc { font-family: var(--mono); font-size: 1.3rem; font-weight: 700; color: var(--ink-deep); flex-shrink: 0; }
+
+  /* ════════ UNIFIED RESULTS SCREEN ════════ */
+  .results-hero {
+    background: linear-gradient(135deg, var(--ink) 0%, var(--ink-deep) 65%, #0B1422 100%);
+    border-radius: 18px;
+    padding: 2.2rem 1.9rem;
+    margin-bottom: 1.5rem;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 14px 32px -8px rgba(17,25,46,0.4);
+  }
+  .results-hero::before {
+    content: '';
+    position: absolute; inset: 0;
+    background-image:
+      radial-gradient(circle at 88% 10%, rgba(212,175,106,0.22) 0%, transparent 50%),
+      radial-gradient(circle at 5% 95%, rgba(61,122,110,0.18) 0%, transparent 45%);
+    pointer-events: none;
+  }
+  .results-hero-eyebrow {
+    font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.15em; text-transform: uppercase;
+    color: var(--gold); font-weight: 700; margin-bottom: 0.55rem; position: relative; z-index: 1;
+  }
+  .results-hero-title {
+    font-family: var(--display); font-size: clamp(1.6rem, 4vw, 2.15rem); font-weight: 700;
+    color: #fff; line-height: 1.2; margin-bottom: 0.45rem; position: relative; z-index: 1;
+  }
+  .results-hero-sub {
+    font-size: 0.89rem; color: #B9C0D4; position: relative; z-index: 1; max-width: 480px; line-height: 1.5;
+  }
+
+  .results-stat-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 0.85rem; margin-top: 1.6rem; position: relative; z-index: 1;
+  }
+  .results-stat-card {
+    background: rgba(255,255,255,0.07); border: 1px solid rgba(212,175,106,0.25);
+    border-radius: 11px; padding: 1rem 1.05rem; backdrop-filter: blur(2px);
+    transition: background 0.2s;
+  }
+  .results-stat-card:hover { background: rgba(255,255,255,0.11); }
+  .results-stat-label {
+    font-family: var(--mono); font-size: 0.64rem; letter-spacing: 0.08em; text-transform: uppercase;
+    color: #9AA3BC; margin-bottom: 0.35rem;
+  }
+  .results-stat-value {
+    font-family: var(--mono); font-size: 1.3rem; font-weight: 700; color: var(--gold);
+  }
+
+  .results-section-title {
+    font-family: var(--display); font-size: 1.2rem; font-weight: 600;
+    color: var(--ink-deep); margin-bottom: 0.65rem; display: flex; align-items: center; gap: 0.5rem;
+  }
+  .results-section-title .rst-icon { font-size: 1.1rem; }
+
+  .results-table-wrap table {
+    width: 100%; border-collapse: collapse; font-size: 0.83rem;
+    border-radius: 10px; overflow: hidden;
+  }
+  .results-table-wrap th {
+    background: var(--ink); color: var(--gold-lt);
+    font-family: var(--mono); font-size: 0.65rem; letter-spacing: 0.07em; text-transform: uppercase;
+    text-align: left; padding: 0.7rem 0.9rem; font-weight: 600;
+  }
+  .results-table-wrap td {
+    padding: 0.68rem 0.9rem; border-bottom: 1px solid var(--paper-line); font-family: var(--mono);
+  }
+  .results-table-wrap tbody tr:nth-child(even) { background: var(--cream-dim); }
+  .results-table-wrap tbody tr:hover { background: var(--ledger-lt); }
+  .results-table-wrap tbody tr.best-row { background: var(--gold-lt) !important; font-weight: 700; }
+  .results-table-wrap tbody tr.best-row td:first-child { border-left: 3px solid var(--gold-deep); }
+  .results-table-wrap tbody tr:last-child td { border-bottom: none; }
+
+  .results-card-block {
+    background: #fff; border: 1px solid var(--paper-line); border-radius: 16px;
+    padding: 1.6rem; margin-bottom: 1.25rem; box-shadow: 0 2px 10px -2px rgba(27,42,74,0.06);
+  }
+
+  .recommendation-banner {
+    margin-top: 0; padding: 1.15rem 1.35rem; background: var(--gold-lt);
+    border-radius: 11px; border: 1.5px solid var(--gold); display: flex; gap: 0.85rem; align-items: flex-start;
+  }
+  .recommendation-banner .rb-emoji { font-size: 1.35rem; flex-shrink: 0; }
+  .recommendation-banner-title { font-weight: 700; color: var(--gold-deep); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; font-family: var(--mono); margin-bottom: 0.35rem; }
+  .recommendation-banner-text { font-family: var(--mono); color: var(--ink-deep); font-size: 0.92rem; line-height: 1.55; }
+
+
+  .results-summary {
+    background: var(--teal-lt);
+    padding: 1.25rem;
+    border-radius: 8px;
+    border: 1.5px solid var(--teal-mid);
+    margin: 1.5rem 0;
+  }
+
+  .results-summary-item {
+    margin-bottom: 0.75rem;
+    font-size: 0.9rem;
+  }
+
+  .results-summary-label {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-deep);
+    font-weight: 600;
+  }
+
+  .results-summary-value {
+    font-family: var(--mono);
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: var(--ink-deep);
+    margin-top: 0.25rem;
+  }
+
+  .price-tier {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 1rem;
+    margin-bottom: 1rem;
+    padding: 1.1rem;
+    background: #fff;
+    border-radius: 10px;
+    border: 1.5px solid var(--paper-line);
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .price-tier:hover { border-color: var(--ledger); box-shadow: 0 2px 8px -2px rgba(61,122,110,0.15); }
+
+  .tier-title {
+    grid-column: 1 / -1;
+    font-weight: 700;
+    color: var(--ink-deep);
+    font-size: 0.95rem;
+    font-family: var(--mono);
+  }
+
+  .staircase { display: flex; flex-direction: column; gap: 0.55rem; margin: 1.25rem 0; }
+  
+  .stair-step {
+    display: grid; grid-template-columns: 90px 1fr 110px 90px;
+    align-items: center; gap: 1rem;
+    background: #fff; border: 1.5px solid var(--paper-line);
+    border-left: 4px solid var(--ledger);
+    border-radius: 9px; padding: 0.85rem 1.1rem;
+    font-family: var(--mono); font-size: 0.85rem;
+    transition: all 0.25s;
+  }
+  .stair-step:hover { transform: translateX(2px); box-shadow: 0 2px 8px -2px rgba(27,42,74,0.12); }
+
+  .step-box {
+    background: #fff;
+    padding: 1.1rem;
+    border-radius: 10px;
+    margin-bottom: 1rem;
+    border: 1px solid var(--paper-line);
+    border-left: 4px solid var(--gold);
+  }
+
+  .step-box h4 {
+    color: var(--ink-deep);
+    margin-bottom: 0.75rem;
+    font-family: var(--mono);
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+
+  .calculation {
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    line-height: 1.8;
+    color: var(--muted);
+  }
+
+  .optimal {
+    background: var(--gold-lt) !important;
+    font-weight: 600;
+  }
+
+  canvas {
+    max-width: 100%;
+    height: auto;
+  }
+
+  @media (max-width: 600px) {
+    .model-switcher {
+      flex-direction: column;
+      width: 100%;
+    }
+    
+    .model-switcher select {
+      width: 100%;
+    }
+
+    canvas {
+      width: 100%;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="page">
+
+  <!-- MODEL SWITCHER -->
+  <div class="model-switcher">
+    <label for="modelSelect">Select Model:</label>
+    <select id="modelSelect" onchange="switchModel()">
+      <option value="allunit">All-Unit Quantity Discount</option>
+      <option value="marginal">Marginal Unit Quantity Discount</option>
+    </select>
+  </div>
+
+  <!-- ════════════════════════════════════════════════ -->
+  <!-- ALL-UNIT MODEL -->
+  <!-- ════════════════════════════════════════════════ -->
+  <div id="model-allunit" class="model-container">
+    <div class="marquee">
+      <div class="tag-row"><span class="price-tag">GAME</span></div>
+      <h1 class="game-title">The Discount <em>Ladder</em></h1>
+      <p class="marquee-sub">Master the economics of bulk ordering. Calculate the right order quantity to minimize your total annual cost while navigating tiered pricing.</p>
+    </div>
+
+    <div id="progressBar" class="progress-rail"></div>
+
+    <div id="screen-setup" class="screen">
+      <div class="reset-bar"><button onclick="confirmResetAllUnit()">↻ Reset</button></div>
+      <div class="card">
+        <div class="card-eyebrow">Step 1 of 4</div>
+        <div class="card-title">Define Your Inventory</div>
+        <div class="card-desc">Enter your demand, ordering cost, and holding cost. Then set up price tiers.</div>
+
+        <div class="field-grid">
+          <div class="field">
+            <label>Annual Demand (units)</label>
+            <input type="number" id="set-D" step="1" min="1" placeholder="e.g., 10000">
+            <span class="err-msg" id="err-set-D"></span>
+          </div>
+          <div class="field">
+            <label>Cost per Order (₹)</label>
+            <input type="number" id="set-S" step="0.01" min="0" placeholder="e.g., 100">
+            <span class="err-msg" id="err-set-S"></span>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Holding Cost Rate (as %)</label>
+          <input type="number" id="set-h" step="0.01" min="0" placeholder="e.g., 0.25">
+          <span class="err-msg" id="err-set-h"></span>
+          <span class="hint">as decimal: 25% = 0.25</span>
+        </div>
+
+        <div class="field">
+          <label>Price Break Tiers</label>
+          <div id="tiersWrap" class="staircase"></div>
+          <div class="btn-row">
+            <button class="btn-add" onclick="addTier()">+ Add Tier</button>
+          </div>
+        </div>
+
+        <div class="btn-row" style="margin-top: 1.5rem;">
+          <button class="btn-primary" onclick="runStep1()">Analyze Tiers → Step 2</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="screen-analysis" class="screen hidden">
+      <div class="reset-bar"><button onclick="confirmResetAllUnit()">↻ Reset</button></div>
+      <div class="card">
+        <div class="card-eyebrow">Step 2 of 4</div>
+        <div class="card-title">Tier Analysis</div>
+        <div class="card-desc">For each price tier, we've calculated its theoretical best order quantity and total cost.</div>
+
+        <div id="analysisResults" class="staircase"></div>
+
+        <div id="qualifiedList" style="margin-top: 1.5rem; display: none;">
+          <p style="font-size: 0.9rem; font-weight: 600; color: var(--ink-deep); margin-bottom: 0.75rem;">Qualified tiers:</p>
+          <div id="qualTiersList"></div>
+        </div>
+
+        <div class="btn-row" style="margin-top: 1.5rem;">
+          <button class="btn-primary" onclick="showScreen('screen-game')">Proceed to Game → Step 3</button>
+          <button class="btn-ghost" onclick="showScreen('screen-setup')">Back to Setup</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="screen-game" class="screen hidden">
+      <div class="reset-bar"><button onclick="confirmResetAllUnit()">↻ Reset</button></div>
+      <div class="card">
+        <div class="card-eyebrow">Step 3 of 4</div>
+        <div class="card-title">Find the Optimal Order Quantity</div>
+        <div class="card-desc">Make up to 3 guesses. For each guess, the system calculates your total annual cost.</div>
+
+        <div id="attemptTracker"></div>
+        <div id="resultBannerWrap"></div>
+
+        <div class="field">
+          <label>Your Guess: Order Quantity Q (units)</label>
+          <input type="number" id="guess-Q" step="1" min="1" placeholder="Enter quantity...">
+          <span class="err-msg" id="err-guess-Q"></span>
+        </div>
+
+        <div class="btn-row">
+          <button class="btn-primary" id="submitGuessBtn" onclick="submitGuess()">Submit Guess</button>
+        </div>
+
+        <div id="attemptsLogCard" style="display: none;">
+          <p style="font-size: 0.8rem; font-weight: 600; color: var(--ink-deep); margin-bottom: 0.75rem;">All attempts:</p>
+          <table>
+            <thead><tr><th>Attempt</th><th>Q</th><th>Price/unit</th><th>Valid?</th><th>Order Cost</th><th>Hold Cost</th><th>Purch Cost</th><th>Total</th></tr></thead>
+            <tbody id="attemptsBody"></tbody>
+          </table>
+        </div>
+
+        <div id="finishRow" class="btn-row" style="margin-top: 1.5rem; display: none;">
+          <button class="btn-primary" onclick="finishGame()">See Results → Step 4</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="screen-final" class="screen hidden">
+      <div class="reset-bar"><button onclick="confirmResetAllUnit()">↻ Reset</button></div>
+
+      <div class="results-hero">
+        <div class="results-hero-eyebrow">🏆 All-Unit Discount · Results</div>
+        <div class="results-hero-title" id="finalWinnerText">—</div>
+        <div class="results-hero-sub">Here's how your guesses stacked up against the cost-minimizing quantity.</div>
+        <div class="results-stat-grid">
+          <div class="results-stat-card">
+            <div class="results-stat-label">Best Order Qty</div>
+            <div class="results-stat-value" id="vs-Q">—</div>
+          </div>
+          <div class="results-stat-card">
+            <div class="results-stat-label">Price / Unit</div>
+            <div class="results-stat-value" id="vs-price">—</div>
+          </div>
+          <div class="results-stat-card">
+            <div class="results-stat-label">Total Annual Cost</div>
+            <div class="results-stat-value" id="vs-tc">—</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="results-card-block">
+        <div class="results-section-title"><span class="rst-icon">🎯</span> Your Attempts</div>
+        <div class="results-table-wrap">
+          <table>
+            <thead><tr><th>Attempt</th><th>Q</th><th>Price/unit</th><th>Valid?</th><th>Order Cost</th><th>Hold Cost</th><th>Purch Cost</th><th>Total</th></tr></thead>
+            <tbody id="finalAttemptsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="results-card-block">
+        <div class="results-section-title"><span class="rst-icon">📊</span> Full Cost Reference</div>
+        <div id="theoreticalNote"></div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn-primary" onclick="restartGame()">↻ Play Again</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════════════ -->
+  <!-- MARGINAL UNIT MODEL -->
+  <!-- ════════════════════════════════════════════════ -->
+  <div id="model-marginal" class="model-container hidden">
+    <div class="marquee">
+      <div class="tag-row"><span class="price-tag">GAME</span></div>
+      <h1 class="game-title">Marginal Unit <em>Discounts</em></h1>
+      <p class="marquee-sub">Master multi-block tariff pricing. Different unit prices apply to different quantity ranges.</p>
+    </div>
+
+    <div id="progressBarMarginal" class="progress-rail"></div>
+
+    <!-- STEP 1: PARAMETERS -->
+    <div id="m-screen-setup" class="screen">
+      <div class="reset-bar"><button onclick="confirmResetMarginal()">↻ Reset</button></div>
+      <div class="card">
+        <div class="card-eyebrow">Step 1 of 5</div>
+        <div class="card-title">Define Your Parameters</div>
+        <div class="card-desc">Enter your annual demand, cost per order, and holding cost rate.</div>
+
+        <div class="field-grid">
+          <div class="field">
+            <label>Annual Demand (D) - units</label>
+            <input type="number" id="m-D" value="50000" step="1" min="1">
+            <span class="err-msg" id="err-m-D"></span>
+          </div>
+          <div class="field">
+            <label>Cost per Order (S) - $</label>
+            <input type="number" id="m-S" value="50" step="0.01" min="0">
+            <span class="err-msg" id="err-m-S"></span>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Holding Cost Rate (h) - as decimal</label>
+          <input type="number" id="m-h" value="0.2" step="0.01" min="0">
+          <span class="hint">e.g., 0.2 = 20% per unit per year</span>
+          <span class="err-msg" id="err-m-h"></span>
+        </div>
+
+        <div class="btn-row" style="margin-top: 1.5rem;">
+          <button class="btn-primary" onclick="marginalStep1()">Continue to Price Tiers → Step 2</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- STEP 2: PRICE TIERS WITH GRAPH -->
+    <div id="m-screen-tiers" class="screen hidden">
+      <div class="reset-bar"><button onclick="confirmResetMarginal()">↻ Reset</button></div>
+      <div class="card">
+        <div class="card-eyebrow">Step 2 of 5</div>
+        <div class="card-title">Set Up Price Tiers</div>
+        <div class="card-desc">Define quantity ranges and marginal unit prices. View the price structure visualization below.</div>
+
+        <div id="m-price-tier-container"></div>
+        <div class="btn-row">
+          <button class="btn-add" onclick="marginalAddTier()">+ Add Tier</button>
+        </div>
+
+        <!-- PRICE STRUCTURE TABLE -->
+        <div style="margin: 2rem 0;">
+          <p style="font-size: 0.85rem; font-weight: 600; color: var(--ink-deep); margin-bottom: 1rem;">📊 Price Structure Summary:</p>
+          <table>
+            <thead>
+              <tr>
+                <th>Tier</th>
+                <th>Quantity Range</th>
+                <th>Cost per Unit</th>
+              </tr>
+            </thead>
+            <tbody id="m-tierSummaryTable"></tbody>
+          </table>
+        </div>
+
+        <!-- GRAPH VISUALIZATION -->
+        <div style="margin: 2rem 0;">
+          <p style="font-size: 0.85rem; font-weight: 600; color: var(--ink-deep); margin-bottom: 1rem;">📈 Price Structure Graph:</p>
+          <canvas id="m-priceChart" width="800" height="400" style="border: 1px solid var(--line); border-radius: 8px; background: #fff; display: block; margin: 0 auto; max-width: 100%;"></canvas>
+        </div>
+
+        <div class="btn-row" style="margin-top: 1.5rem;">
+          <button class="btn-primary" onclick="marginalStep2()">Analyze Tiers → Step 3</button>
+          <button class="btn-ghost" onclick="marginalShowScreen('m-screen-setup')">Back to Setup</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- STEP 3: ANALYSIS -->
+    <div id="m-screen-analysis" class="screen hidden">
+      <div class="reset-bar"><button onclick="confirmResetMarginal()">↻ Reset</button></div>
+      <div class="card">
+        <div class="card-eyebrow">Step 3 of 5</div>
+        <div class="card-title">Tier Analysis & Calculations</div>
+        <div class="card-desc">For each price tier, we calculate the actual unconstrained EOQ. You'll decide which quantity to try next.</div>
+
+        <p style="font-size: 0.85rem; font-weight: 600; color: var(--ink-deep); margin-bottom: 1rem;">EOQ by Tier:</p>
+        <table>
+          <thead>
+            <tr>
+              <th>Tier</th>
+              <th>Range Start (q)</th>
+              <th>Unit Price (C)</th>
+              <th>EOQ (Q')</th>
+            </tr>
+          </thead>
+          <tbody id="m-resultsTable"></tbody>
+        </table>
+
+        <p class="hint" style="display:block; margin-top: 0.75rem;">This is the unconstrained EOQ for each tier's price — it may or may not actually be achievable within that tier's quantity range. Decide for yourself which tier and quantity to try in the next step.</p>
+
+        <div class="btn-row" style="margin-top: 1.5rem;">
+          <button class="btn-primary" onclick="marginalGoToGame()">Try Your Own Quantities → Step 4</button>
+          <button class="btn-ghost" onclick="marginalShowScreen('m-screen-tiers')">Back to Price Tiers</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- STEP 4: GAME — guess the quantity, 3 attempts -->
+    <div id="m-screen-game" class="screen hidden">
+      <div class="reset-bar"><button onclick="confirmResetMarginal()">↻ Reset</button></div>
+      <div class="card">
+        <div class="card-eyebrow">Step 4 of 5</div>
+        <div class="card-title">Find the Optimal Order Quantity</div>
+        <div class="card-desc">Make up to 3 guesses. For each guess, the system calculates your total annual cost under marginal (block) pricing.</div>
+
+        <div id="m-attemptTracker"></div>
+        <div id="m-resultBannerWrap"></div>
+
+        <div class="field">
+          <label>Your Guess: Order Quantity Q (units)</label>
+          <input type="number" id="m-guess-Q" step="1" min="1" placeholder="Enter quantity...">
+          <span class="err-msg" id="err-m-guess-Q"></span>
+        </div>
+
+        <div class="btn-row">
+          <button class="btn-primary" id="m-submitGuessBtn" onclick="marginalSubmitGuess()">Submit Guess</button>
+        </div>
+
+        <div id="m-attemptsLogCard" style="display: none;">
+          <p style="font-size: 0.8rem; font-weight: 600; color: var(--ink-deep); margin-bottom: 0.75rem;">All attempts:</p>
+          <table>
+            <thead><tr><th>Attempt</th><th>Q</th><th>Tier (price)</th><th>Order Cost</th><th>Hold Cost</th><th>Material Cost</th><th>Total</th></tr></thead>
+            <tbody id="m-attemptsBody"></tbody>
+          </table>
+        </div>
+
+        <div id="m-finishRow" class="btn-row" style="margin-top: 1.5rem; display: none;">
+          <button class="btn-primary" onclick="marginalStep3()">See Results → Step 5</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- STEP 5: RESULTS -->
+    <div id="m-screen-final" class="screen hidden">
+      <div class="reset-bar"><button onclick="confirmResetMarginal()">↻ Reset</button></div>
+
+      <div class="results-hero">
+        <div class="results-hero-eyebrow">🏆 Marginal Unit Discount · Results</div>
+        <div class="results-hero-title" id="m-finalWinnerText">—</div>
+        <div class="results-hero-sub">Here's how your guesses stacked up against the cost-minimizing quantity under block pricing.</div>
+        <div class="results-stat-grid">
+          <div class="results-stat-card">
+            <div class="results-stat-label">Best Order Qty</div>
+            <div class="results-stat-value" id="m-optimalQuantity">—</div>
+          </div>
+          <div class="results-stat-card">
+            <div class="results-stat-label">Price / Unit</div>
+            <div class="results-stat-value" id="m-optimalPrice">—</div>
+          </div>
+          <div class="results-stat-card">
+            <div class="results-stat-label">Total Annual Cost</div>
+            <div class="results-stat-value" id="m-optimalCost">—</div>
+          </div>
+          <div class="results-stat-card">
+            <div class="results-stat-label">Orders / Year</div>
+            <div class="results-stat-value" id="m-optimalOrders">—</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="results-card-block">
+        <div class="results-section-title"><span class="rst-icon">📋</span> Recommendation</div>
+        <div class="recommendation-banner">
+          <span class="rb-emoji">💡</span>
+          <div>
+            <div class="recommendation-banner-title">Decision</div>
+            <div class="recommendation-banner-text" id="m-decisionText">—</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="results-card-block">
+        <div class="results-section-title"><span class="rst-icon">🎯</span> Your Attempts</div>
+        <div class="results-table-wrap">
+          <table>
+            <thead><tr><th>Attempt</th><th>Q</th><th>Price/unit</th><th>Order Cost</th><th>Hold Cost</th><th>Material Cost</th><th>Total</th></tr></thead>
+            <tbody id="m-finalAttemptsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="results-card-block">
+        <div class="results-section-title"><span class="rst-icon">📊</span> Full Cost Reference</div>
+        <div id="m-calculationDetails"></div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn-primary" onclick="marginalRestart()">↻ Play Again</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ════════════════════════════════════════════════════════════════
+// MODEL SWITCHING
+// ════════════════════════════════════════════════════════════════
+function switchModel() {
+  const model = document.getElementById('modelSelect').value;
+  document.getElementById('model-allunit').classList.toggle('hidden', model !== 'allunit');
+  document.getElementById('model-marginal').classList.toggle('hidden', model !== 'marginal');
+  
+  if (model === 'marginal') {
+    if (m_priceTierData.length === 0) {
+      marginalInitSampleData();
+    }
+    marginalRenderProgress(0);
+    marginalShowScreen('m-screen-setup');
+  }
+}
+
+// ════════════════════════════════════════════════════════════════
+// ALL-UNIT MODEL LOGIC
+// ════════════════════════════════════════════════════════════════
+const MAX_ATTEMPTS = 3;
+let D = 0, S = 0, h = 0;
+let tiers = [];
+let tierResults = [];
+let attempts = [];
+
+function addTier() {
+  const lastTier = tiers[tiers.length - 1];
+  const newLow = lastTier ? (lastTier.qHigh === Infinity ? lastTier.qLow + 5000 : lastTier.qHigh) : 0;
+  tiers.push({ qLow: newLow, qHigh: Infinity, C: 100 });
+  renderTiers();
+}
+
+function removeTier(idx) {
+  tiers.splice(idx, 1);
+  renderTiers();
+}
+
+function renderTiers() {
+  const wrap = document.getElementById('tiersWrap');
+  wrap.innerHTML = '';
+
+  for (let i = 0; i < tiers.length; i++) {
+    const t = tiers[i];
+    const isLast = i === tiers.length - 1;
+    wrap.innerHTML += `
+      <div class="tier-row" style="grid-template-columns: 28px 1fr 1fr 1fr 32px;">
+        <div class="tier-badge">${i+1}</div>
+        <div class="field">
+          <label style="font-size: 0.7rem;">From qty</label>
+          <input type="number" value="${t.qLow}" onchange="tiers[${i}].qLow=+this.value;renderTiers()" step="1" min="0">
+        </div>
+        <div class="field">
+          <label style="font-size: 0.7rem;">To qty${isLast ? ' (blank = ∞)' : ''}</label>
+          <input type="number" value="${t.qHigh === Infinity ? '' : t.qHigh}" placeholder="${isLast ? '∞' : ''}"
+            onchange="tiers[${i}].qHigh = this.value === '' ? Infinity : +this.value; renderTiers()" step="1" min="0">
+        </div>
+        <div class="field">
+          <label style="font-size: 0.7rem;">Unit price ₹</label>
+          <input type="number" value="${t.C}" onchange="tiers[${i}].C=+this.value;renderTiers()" step="0.01" min="0">
+        </div>
+        <button class="tier-remove" onclick="removeTier(${i})">✕</button>
+      </div>
+    `;
+  }
+}
+
+function fmtN(n) { return Math.round(n).toLocaleString(); }
+function fmt(n, d=2) { return n.toFixed(d); }
+function rupee(a) { return '₹' + fmt(a); }
+
+function showScreen(id) {
+  document.querySelectorAll('#model-allunit .screen').forEach(s => s.classList.add('hidden'));
+  document.getElementById(id).classList.remove('hidden');
+}
+
+function renderProgress(step) {
+  const html = [
+    { num: '1', label: 'Setup', status: step >= 0 ? (step > 0 ? 'done' : 'active') : '' },
+    { num: '2', label: 'Analyze', status: step >= 1 ? (step > 1 ? 'done' : 'active') : '' },
+    { num: '3', label: 'Game', status: step >= 2 ? (step > 2 ? 'done' : 'active') : '' },
+    { num: '4', label: 'Results', status: step >= 3 ? 'active' : '' },
+  ].map(s => {
+    let cls = 'progress-step';
+    if (s.status) cls += ' ' + s.status;
+    return `<div class="${cls}"><span class="ps-num">${s.num}</span>${s.label}</div>`;
+  }).join('');
+  document.getElementById('progressBar').innerHTML = html;
+}
+
+function runStep1() {
+  D = parseFloat(document.getElementById('set-D').value);
+  S = parseFloat(document.getElementById('set-S').value);
+  h = parseFloat(document.getElementById('set-h').value);
+  
+  if (!D || isNaN(D) || D <= 0) { alert('Enter valid Demand'); return; }
+  if (isNaN(S) || S < 0) { alert('Enter valid Order Cost'); return; }
+  if (isNaN(h) || h < 0) { alert('Enter valid Holding Cost'); return; }
+  if (tiers.length === 0) { alert('Add at least 1 tier'); return; }
+  
+  tiers.sort((a,b) => a.qLow - b.qLow);
+  // qHigh is now taken directly from user input (set via the "To qty" field in renderTiers);
+  // we only auto-fill it as Infinity for the last tier if left blank, which already happens at entry time.
+
+  tierResults = [];
+  for (let i = 0; i < tiers.length; i++) {
+    const t = tiers[i];
+    const Hi = h * t.C;
+    const EOQ = Math.sqrt((2*D*S) / (Hi));
+    // Feasibility uses each tier's OWN stated range, inclusive on both ends — consistent
+    // with findTierForQAllUnit(). Works correctly for shared-boundary tables (0-5000,
+    // 5000-10000, ...) and explicit gapped tables (0-4999, 5000-9999, 10000+) alike.
+    const isLastTier = i === tiers.length - 1;
+    const feasible = isLastTier ? (EOQ >= t.qLow) : (EOQ >= t.qLow && EOQ <= t.qHigh);
+
+    // Q/OC/HC/PC/TC are still computed and stored for later reference (Step 4 comparison),
+    // but Step 2's display below no longer shows TC or feasibility — the student decides.
+    let Q = feasible ? EOQ : t.qLow;
+    const OC = (D/Q)*S;
+    const HC = (Q/2)*Hi;
+    const PC = D*t.C;
+    const TC = OC+HC+PC;
+
+    tierResults.push({
+      tier: i, qLow: t.qLow, qHigh: t.qHigh, C: t.C, Hi,
+      Q: feasible ? EOQ : Q, OC, HC, PC, TC,
+      status: feasible ? 'qualified' : 'boundary',
+      EOQ,
+    });
+  }
+
+  // Step 2 display: show only the quantity range, the actual unconstrained EOQ, and the price.
+  // No TC, no qualified/boundary tagging — the student must judge feasibility and cost themselves.
+  const analysisHtml = tierResults.map((r) => {
+    return `
+      <div class="stair-step">
+        <div>${fmtN(r.qLow)} – ${r.qHigh === Infinity ? '∞' : fmtN(r.qHigh)}</div>
+        <div>EOQ: ${fmtN(r.EOQ)}</div>
+        <div style="font-weight: 700;">₹${fmt(r.C)}</div>
+      </div>
+    `;
+  }).join('');
+  document.getElementById('analysisResults').innerHTML = analysisHtml;
+
+  document.getElementById('qualifiedList').style.display = 'none';
+  
+  renderProgress(1);
+  showScreen('screen-analysis');
+}
+
+function findTierForQAllUnit(Q) {
+  // Match Q against each tier's OWN stated range, inclusive on both ends: qLow <= Q <= qHigh.
+  // This works correctly whether the student enters shared breakpoints (0-5000, 5000-10000, ...)
+  // or explicit gapped ranges (0-4999, 5000-9999, 10000+) — each tier's own numbers are respected
+  // exactly as typed, with no assumption that one tier's "To" equals the next tier's "From".
+  for (let i = 0; i < tiers.length; i++) {
+    const lo = tiers[i].qLow;
+    const hi = tiers[i].qHigh;
+    const isLastTier = i === tiers.length - 1;
+    if (isLastTier) {
+      if (Q >= lo) return { tier: tiers[i], idx: i };
+    } else {
+      if (Q >= lo && Q <= hi) return { tier: tiers[i], idx: i };
+    }
+  }
+  // If Q doesn't fall in any tier's stated range (e.g. it's inside a gap the student
+  // accidentally left between two tiers, or below the very first tier's "From"),
+  // fall back to the closest tier below it rather than silently defaulting to tier 0.
+  let closest = 0;
+  for (let i = 0; i < tiers.length; i++) {
+    if (tiers[i].qLow <= Q) closest = i;
+  }
+  return { tier: tiers[closest], idx: closest };
+}
+
+function submitGuess() {
+  if (attempts.length >= MAX_ATTEMPTS) return;
+  const Q = parseFloat(document.getElementById('guess-Q').value);
+  if (!Q || Q <= 0) { alert('Enter valid quantity'); return; }
+
+  const { tier, idx } = findTierForQAllUnit(Q);
+  const C = tier.C;
+  const Hi = h * C;
+  const OC = (D / Q) * S;
+  const HC = (Q / 2) * Hi;
+  const PC = D * C;
+  const TC = OC + HC + PC;
+
+  attempts.push({ n: attempts.length + 1, Q, tierIdx: idx, C, OC, HC, PC, TC, valid: true });
+
+  document.getElementById('resultBannerWrap').innerHTML = `
+    <div class="result-banner valid">
+      <span class="rb-icon">📦</span>
+      <div class="rb-text">
+        <div class="rb-title">Q = ${fmtN(Q)} units at ₹${fmt(C)}/unit</div>
+        <div class="rb-detail">Order Cost ₹${fmt(OC)} · Holding Cost ₹${fmt(HC)} · Purchase Cost ₹${fmt(PC)}</div>
+      </div>
+      <span class="rb-tc">${rupee(TC)}</span>
+    </div>
+  `;
+
+  renderAttemptTracker();
+  renderAttemptsLog('attemptsBody', false);
+  document.getElementById('attemptsLogCard').style.display = 'block';
+  document.getElementById('guess-Q').value = '';
+
+  if (attempts.length >= MAX_ATTEMPTS) {
+    document.getElementById('guess-Q').disabled = true;
+    document.getElementById('submitGuessBtn').disabled = true;
+    document.getElementById('finishRow').style.display = 'flex';
+  }
+}
+
+function renderAttemptTracker() {
+  const wrap = document.getElementById('attemptTracker');
+  let html = '<div class="attempt-tracker-row">';
+  for (let i = 1; i <= MAX_ATTEMPTS; i++) {
+    let cls = 'attempt-chip';
+    let label = `Attempt ${i}`;
+    if (i <= attempts.length) { cls += ' used'; label = `#${i}: Q=${fmtN(attempts[i-1].Q)}`; }
+    else if (i === attempts.length + 1) { cls += ' current'; label = `Attempt ${i} — your turn`; }
+    html += `<div class="${cls}">${label}</div>`;
+  }
+  html += '</div>';
+  wrap.innerHTML = html;
+}
+
+function renderAttemptsLog(tbodyId, showBest = false) {
+  const bestTC = Math.min(...attempts.map(a => a.TC));
+  document.getElementById(tbodyId).innerHTML = attempts.map(a => {
+    const isBest = showBest && a.TC === bestTC;
+    return `<tr class="${isBest ? 'best-row' : ''}">
+      <td>${isBest ? '<span class="crown">★</span> ' : ''}${a.n}</td>
+      <td>${fmtN(a.Q)}</td>
+      <td>₹${fmt(a.C)}</td>
+      <td>✓</td>
+      <td>${rupee(a.OC)}</td>
+      <td>${rupee(a.HC)}</td>
+      <td>${rupee(a.PC)}</td>
+      <td>${rupee(a.TC)}</td>
+    </tr>`;
+  }).join('');
+}
+
+function finishGame() {
+  const best = attempts.reduce((a,b) => a.TC < b.TC ? a : b);
+
+  document.getElementById('finalWinnerText').textContent = `Attempt #${best.n} wins!`;
+  document.getElementById('vs-Q').textContent = fmtN(best.Q);
+  document.getElementById('vs-price').textContent = `₹${fmt(best.C)}`;
+  document.getElementById('vs-tc').textContent = rupee(best.TC);
+
+  renderAttemptsLog('finalAttemptsBody', true);
+
+  // Theoretical reference: build a full candidate list of quantities worth checking —
+  // each tier's own EOQ (feasible -> full cost row; infeasible -> EOQ shown, cost withheld),
+  // PLUS every internal boundary quantity (e.g. 5000, 10000 for tiers 0-5000,
+  // 5000-10000, 10000+). For every feasible candidate, the total cost is computed using
+  // whichever tier's price that exact quantity actually falls into (via
+  // findTierForQAllUnit), so boundary quantities are always priced correctly.
+  const candidates = [];
+
+  // 1) Each tier's own EOQ — included whether feasible or not (matches Model 2's table)
+  tierResults.forEach((r) => {
+    candidates.push({ Q: r.EOQ, label: `EOQ for Tier ${r.tier}`, isEOQ: true, feasible: r.status === 'qualified' });
+  });
+
+  // 2) Every internal boundary quantity between tiers (the qLow of every tier
+  // except the very first one, since qLow=0 isn't a meaningful quantity to test)
+  tiers.forEach((t, i) => {
+    if (i > 0) candidates.push({ Q: t.qLow, label: `Boundary qty (${fmtN(t.qLow)})`, isEOQ: false, feasible: true });
+  });
+
+  // Compute total cost for every feasible candidate using its correctly-matched tier price.
+  // Infeasible EOQ candidates skip cost computation entirely (no total cost shown for them).
+  const computed = candidates.map(c => {
+    if (!c.feasible) return { ...c, C: tierResults.find(r => r.EOQ === c.Q)?.C ?? null };
+    const { tier } = findTierForQAllUnit(c.Q);
+    const C = tier.C;
+    const Hi = h * C;
+    const OC = (D / c.Q) * S;
+    const HC = (c.Q / 2) * Hi;
+    const PC = D * C;
+    const TC = OC + HC + PC;
+    return { ...c, C, OC, HC, PC, TC };
+  }).sort((a, b) => a.Q - b.Q);
+
+  const feasibleTCs = computed.filter(c => c.feasible).map(c => c.TC);
+  const minTC = feasibleTCs.length > 0 ? Math.min(...feasibleTCs) : null;
+
+  const theoRows = computed.map((c) => {
+    const isOpt = c.feasible && c.TC === minTC;
+    if (c.feasible) {
+      return `<tr style="${isOpt ? 'background: var(--gold-lt); font-weight: 600;' : ''}">
+        <td>${c.label}</td>
+        <td>${fmtN(c.Q)}</td>
+        <td>₹${fmt(c.C)}</td>
+        <td>${rupee(c.OC)}</td>
+        <td>${rupee(c.HC)}</td>
+        <td>${rupee(c.PC)}</td>
+        <td>${rupee(c.TC)}${isOpt ? ' <span class="crown">★</span>' : ''}</td>
+      </tr>`;
+    } else {
+      return `<tr style="opacity: 0.65;">
+        <td>${c.label}</td>
+        <td>${fmtN(c.Q)}</td>
+        <td>₹${fmt(c.C)}</td>
+        <td colspan="4" style="color: var(--coral); font-style: italic;">Not achievable — EOQ falls outside this tier's own range. Total cost not shown.</td>
+      </tr>`;
+    }
+  }).join('');
+
+  document.getElementById('theoreticalNote').innerHTML = `
+    <div class="results-table-wrap">
+      <table>
+        <thead><tr><th>Quantity tested</th><th>Q</th><th>Price</th><th>Order Cost</th><th>Hold Cost</th><th>Purch Cost</th><th>Total Cost</th></tr></thead>
+        <tbody>${theoRows}</tbody>
+      </table>
+    </div>
+    <p style="font-size: 0.78rem; color: #6B6457; margin-top: 0.75rem;">The cheapest feasible option overall is highlighted with ★.</p>
+  `;
+
+  renderProgress(3);
+  showScreen('screen-final');
+}
+
+function confirmResetAllUnit() {
+  if (confirm('Reset this model? Your current setup and attempts will be cleared, and the next attempt will start fresh.')) {
+    restartGame();
+  }
+}
+
+function restartGame() {
+  tiers = [];
+  attempts = [];
+  tierResults = [];
+
+  // Clear setup screen inputs
+  document.getElementById('set-D').value = '';
+  document.getElementById('set-S').value = '';
+  document.getElementById('set-h').value = '';
+  ['set-D','set-S','set-h'].forEach(id => document.getElementById(id).classList.remove('error'));
+
+  // Clear analysis (Step 2) screen leftovers
+  const staircaseEl = document.getElementById('analysisResults');
+  if (staircaseEl) staircaseEl.innerHTML = '';
+  const qualEl = document.getElementById('qualifiedList');
+  if (qualEl) qualEl.style.display = 'none';
+
+  // Clear game (Step 3) screen leftovers
+  const guessInput = document.getElementById('guess-Q');
+  if (guessInput) { guessInput.value = ''; guessInput.disabled = false; guessInput.classList.remove('error'); }
+  const submitBtn = document.getElementById('submitGuessBtn');
+  if (submitBtn) submitBtn.disabled = false;
+  const resultBanner = document.getElementById('resultBannerWrap');
+  if (resultBanner) resultBanner.innerHTML = '';
+  const attemptsLogCard = document.getElementById('attemptsLogCard');
+  if (attemptsLogCard) attemptsLogCard.style.display = 'none';
+  const attemptsBody = document.getElementById('attemptsBody');
+  if (attemptsBody) attemptsBody.innerHTML = '';
+  const finishRow = document.getElementById('finishRow');
+  if (finishRow) finishRow.style.display = 'none';
+  const attemptTracker = document.getElementById('attemptTracker');
+  if (attemptTracker) attemptTracker.innerHTML = '';
+
+  // Clear final screen leftovers
+  const finalAttemptsBody = document.getElementById('finalAttemptsBody');
+  if (finalAttemptsBody) finalAttemptsBody.innerHTML = '';
+  const theoreticalNote = document.getElementById('theoreticalNote');
+  if (theoreticalNote) theoreticalNote.innerHTML = '';
+
+  renderTiers();
+  renderProgress(0);
+  showScreen('screen-setup');
+}
+
+// ════════════════════════════════════════════════════════════════
+// MARGINAL UNIT MODEL LOGIC
+// ════════════════════════════════════════════════════════════════
+let mD = 0, mS = 0, mh = 0;
+let m_priceTierData = [];
+let m_calculationResults = [];
+
+function isCompleteTier(t) {
+  return t.breakpoint !== null && t.breakpoint !== undefined && !isNaN(t.breakpoint) &&
+         t.marginalPrice !== null && t.marginalPrice !== undefined && !isNaN(t.marginalPrice);
+}
+
+function marginalInitSampleData() {
+  // No hardcoded quantities/prices — start with a single blank tier (q0 = 0 is the
+  // natural starting point for any discount table, but the price is left for the
+  // student to enter; all further tiers are added manually via "+ Add Tier").
+  m_priceTierData = [
+    { breakpoint: 0, marginalPrice: null },
+  ];
+  marginalCalculatePriceStructure();
+}
+
+function marginalShowScreen(id) {
+  document.querySelectorAll('#model-marginal .screen').forEach(s => s.classList.add('hidden'));
+  document.getElementById(id).classList.remove('hidden');
+}
+
+function marginalRenderProgress(step) {
+  const html = [
+    { num: '1', label: 'Parameters', status: step >= 0 ? (step > 0 ? 'done' : 'active') : '' },
+    { num: '2', label: 'Price Tiers', status: step >= 1 ? (step > 1 ? 'done' : 'active') : '' },
+    { num: '3', label: 'EOQ by Tier', status: step >= 2 ? (step > 2 ? 'done' : 'active') : '' },
+    { num: '4', label: 'Game', status: step >= 3 ? (step > 3 ? 'done' : 'active') : '' },
+    { num: '5', label: 'Results', status: step >= 4 ? 'active' : '' },
+  ].map(s => {
+    let cls = 'progress-step';
+    if (s.status) cls += ' ' + s.status;
+    return `<div class="${cls}"><span class="ps-num">${s.num}</span>${s.label}</div>`;
+  }).join('');
+  document.getElementById('progressBarMarginal').innerHTML = html;
+}
+
+function marginalStep1() {
+  mD = parseFloat(document.getElementById('m-D').value);
+  mS = parseFloat(document.getElementById('m-S').value);
+  mh = parseFloat(document.getElementById('m-h').value);
+  
+  if (!mD || isNaN(mD) || mD <= 0) { alert('Enter valid Demand'); return; }
+  if (isNaN(mS) || mS < 0) { alert('Enter valid Order Cost'); return; }
+  if (isNaN(mh) || mh < 0) { alert('Enter valid Holding Cost'); return; }
+
+  // Only seed sample tiers the first time (if the student hasn't set up any tiers yet).
+  // On subsequent visits to Step 1, the student's own tiers must be preserved.
+  if (m_priceTierData.length === 0) {
+    marginalInitSampleData();
+  } else {
+    marginalCalculatePriceStructure();
+  }
+  marginalRenderProgress(1);
+  marginalShowScreen('m-screen-tiers');
+}
+
+function marginalCalculatePriceStructure() {
+  const sorted = [...m_priceTierData]
+    .filter(isCompleteTier)
+    .sort((a, b) => a.breakpoint - b.breakpoint);
+
+  marginalRenderPriceTiers();
+  marginalRenderTierSummary(sorted);
+  marginalDrawChart(sorted);
+}
+
+function marginalRenderTierSummary(sorted) {
+  const tbody = document.getElementById('m-tierSummaryTable');
+  tbody.innerHTML = '';
+  sorted.forEach((tier, idx) => {
+    const nextBp = idx < sorted.length - 1 ? sorted[idx + 1].breakpoint : '∞';
+    tbody.innerHTML += `
+      <tr>
+        <td>${idx}</td>
+        <td>${tier.breakpoint.toLocaleString()} - ${nextBp === '∞' ? '∞' : nextBp.toLocaleString()}</td>
+        <td>$${tier.marginalPrice.toFixed(2)}</td>
+      </tr>
+    `;
+  });
+}
+
+function marginalRenderPriceTiers() {
+  const container = document.getElementById('m-price-tier-container');
+  container.innerHTML = '';
+
+  const sorted = [...m_priceTierData].sort((a, b) => (a.breakpoint ?? Infinity) - (b.breakpoint ?? Infinity));
+
+  m_priceTierData.forEach((tier, idx) => {
+    const sortedPos = sorted.findIndex(t => t === tier);
+    const nextBp = sortedPos < sorted.length - 1 ? sorted[sortedPos + 1].breakpoint : null;
+    const toLabel = nextBp !== null && nextBp !== undefined ? nextBp.toLocaleString() : '∞';
+    const fromLabel = tier.breakpoint === null || tier.breakpoint === undefined ? 'Not set' : tier.breakpoint.toLocaleString();
+    const tierHTML = `
+      <div class="price-tier">
+        <div class="tier-title">Tier ${idx}: Order Quantity ${fromLabel} – ${toLabel}</div>
+        <div class="field">
+          <label>From qty (q<sub>${idx}</sub>)</label>
+          <input type="number" value="${tier.breakpoint === null || tier.breakpoint === undefined ? '' : tier.breakpoint}" placeholder="Enter quantity" onchange="m_priceTierData[${idx}].breakpoint = this.value === '' ? null : parseInt(this.value); marginalCalculatePriceStructure();" min="0" step="100">
+        </div>
+        <div class="field">
+          <label>To qty (auto)</label>
+          <input type="text" value="${toLabel}" disabled style="opacity:0.65; cursor:not-allowed;">
+        </div>
+        <div class="field">
+          <label>Unit Price C<sub>${idx}</sub> (₹)</label>
+          <input type="number" value="${tier.marginalPrice === null || tier.marginalPrice === undefined ? '' : tier.marginalPrice}" placeholder="Enter price" onchange="m_priceTierData[${idx}].marginalPrice = this.value === '' ? null : parseFloat(this.value); marginalCalculatePriceStructure();" step="0.01" min="0">
+        </div>
+        ${idx > 0 ? `<button class="tier-remove" onclick="marginalRemoveTier(${idx})">✕</button>` : ''}
+      </div>
+    `;
+    container.innerHTML += tierHTML;
+  });
+}
+
+function marginalAddTier() {
+  m_priceTierData.push({
+    breakpoint: null,    // student must enter their own "From qty"
+    marginalPrice: null  // student must enter their own price — nothing pre-filled
+  });
+  marginalCalculatePriceStructure();
+}
+
+function marginalRemoveTier(idx) {
+  if (m_priceTierData.length > 1) {
+    m_priceTierData.splice(idx, 1);
+    marginalCalculatePriceStructure();
+  } else {
+    alert('You must have at least one tier');
+  }
+}
+
+function marginalDrawChart(sorted) {
+  const canvas = document.getElementById('m-priceChart');
+  if (!canvas) return;
+
+  const ctx = canvas.getContext('2d');
+  const width = canvas.width;
+  const height = canvas.height;
+  const padding = 70;
+  const rightPad = 50;
+
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, width, height);
+
+  if (sorted.length === 0) return;
+
+  // The last tier has no upper bound, so we extend its visual width a bit past
+  // its breakpoint so the chart reads naturally (matching the open-ended C2 block
+  // in the reference diagram, which simply trails off after q3-ish without a hard wall).
+  const lastBp = sorted[sorted.length - 1].breakpoint;
+  const secondLastSpan = sorted.length > 1 ? (lastBp - sorted[sorted.length - 2].breakpoint) : Math.max(lastBp, 1000);
+  const chartMaxQty = lastBp + Math.max(secondLastSpan, lastBp * 0.4, 1000);
+
+  const maxPrice = Math.max(...sorted.map(t => t.marginalPrice)) * 1.25 || 15;
+
+  const graphW = width - padding - rightPad;
+  const graphH = height - 2 * padding;
+  const qtyToX = (q) => padding + (q / chartMaxQty) * graphW;
+  const priceToY = (c) => height - padding - (c / maxPrice) * graphH;
+
+  // ── Axes ──
+  ctx.strokeStyle = '#0F3D3E';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(padding, height - padding);
+  ctx.lineTo(width - rightPad + 15, height - padding);
+  ctx.stroke();
+  // arrowhead on x-axis
+  ctx.beginPath();
+  ctx.moveTo(width - rightPad + 15, height - padding);
+  ctx.lineTo(width - rightPad + 5, height - padding - 5);
+  ctx.lineTo(width - rightPad + 5, height - padding + 5);
+  ctx.closePath();
+  ctx.fillStyle = '#0F3D3E';
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(padding, height - padding);
+  ctx.lineTo(padding, padding - 15);
+  ctx.stroke();
+  // arrowhead on y-axis
+  ctx.beginPath();
+  ctx.moveTo(padding, padding - 15);
+  ctx.lineTo(padding - 5, padding - 5);
+  ctx.lineTo(padding + 5, padding - 5);
+  ctx.closePath();
+  ctx.fill();
+
+  // ── Axis labels ──
+  ctx.save();
+  ctx.translate(22, height / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillStyle = '#0A2B2C';
+  ctx.font = 'bold 13px Georgia';
+  ctx.textAlign = 'center';
+  ctx.fillText('Average Cost per Unit Purchased', 0, 0);
+  ctx.restore();
+
+  ctx.fillStyle = '#0A2B2C';
+  ctx.font = 'bold 13px Georgia';
+  ctx.textAlign = 'right';
+  ctx.fillText('Quantity Purchased', width - rightPad + 10, height - padding - 12);
+
+  // ── Origin label ──
+  ctx.fillStyle = '#0A2B2C';
+  ctx.font = 'italic 13px Georgia';
+  ctx.textAlign = 'center';
+  ctx.fillText('O', padding - 12, height - padding + 18);
+
+  // ── Step blocks (contiguous, width = actual quantity range, color darkens with tier) ──
+  const baseColor = [191, 217, 215]; // teal-mid as base, darkening per tier (visually mirrors the reference's greys getting darker)
+  sorted.forEach((tier, idx) => {
+    const x0 = qtyToX(tier.breakpoint);
+    const nextBp = idx < sorted.length - 1 ? sorted[idx + 1].breakpoint : chartMaxQty;
+    const x1 = qtyToX(nextBp);
+    const y = priceToY(tier.marginalPrice);
+    const baseY = height - padding;
+
+    // darken shade progressively like the reference image's greyscale blocks
+    const shadeFactor = 1 - (idx * 0.16);
+    const r = Math.round(212 * Math.max(shadeFactor, 0.35));
+    const g = Math.round(162 * Math.max(shadeFactor, 0.35));
+    const b = Math.round(76  * Math.max(shadeFactor, 0.35));
+    ctx.fillStyle = idx === 0 ? '#E3EFEE' : `rgb(${Math.round(191*shadeFactor)}, ${Math.round(217*shadeFactor)}, ${Math.round(215*shadeFactor)})`;
+    ctx.fillRect(x0, y, x1 - x0, baseY - y);
+
+    // top border of block
+    ctx.strokeStyle = '#0F3D3E';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x0, y, x1 - x0, baseY - y);
+
+    // tier price label (C0, C1, C2...) above the block
+    ctx.fillStyle = '#0A2B2C';
+    ctx.font = 'bold italic 13px Georgia';
+    ctx.textAlign = 'center';
+    const labelX = (x0 + Math.min(x1, padding + graphW)) / 2;
+    ctx.fillText(`C${idx} = $${tier.marginalPrice.toFixed(2)}`, labelX, y - 8);
+  });
+
+  // ── Dashed vertical breakpoint lines + q-labels on x-axis ──
+  ctx.setLineDash([4, 4]);
+  ctx.strokeStyle = '#0A2B2C';
+  ctx.lineWidth = 1.3;
+  sorted.forEach((tier, idx) => {
+    if (idx === 0 && tier.breakpoint === 0) return; // q0 = origin, no separate line needed
+    const x = qtyToX(tier.breakpoint);
+    const topY = priceToY(Math.max(tier.marginalPrice, idx > 0 ? sorted[idx-1].marginalPrice : tier.marginalPrice));
+    ctx.beginPath();
+    ctx.moveTo(x, height - padding);
+    ctx.lineTo(x, topY - 4);
+    ctx.stroke();
+  });
+  ctx.setLineDash([]);
+
+  // q-labels under each breakpoint on the x-axis
+  ctx.fillStyle = '#0A2B2C';
+  ctx.font = 'italic 12px Georgia';
+  ctx.textAlign = 'center';
+  sorted.forEach((tier, idx) => {
+    if (idx === 0 && tier.breakpoint === 0) return;
+    const x = qtyToX(tier.breakpoint);
+    ctx.fillText(`q${idx}`, x, height - padding + 18);
+    ctx.font = '10px Arial';
+    ctx.fillText(`(${tier.breakpoint.toLocaleString()})`, x, height - padding + 32);
+    ctx.font = 'italic 12px Georgia';
+  });
+}
+
+function marginalStep2() {
+  if (m_priceTierData.length === 0) { alert('Add at least one tier'); return; }
+  const incomplete = m_priceTierData.some(t => !isCompleteTier(t));
+  if (incomplete) { alert('Please enter both a "From qty" and a "Unit Price" for every tier before continuing.'); return; }
+  marginalRenderProgress(2);
+  marginalShowScreen('m-screen-analysis');
+  marginalDisplayAnalysis();
+}
+
+// ════════════════════════════════════════════════════════════════
+// MARGINAL MODEL — GAME (3 attempts, student decides quantity)
+// ════════════════════════════════════════════════════════════════
+const M_MAX_ATTEMPTS = 3;
+let m_attempts = [];
+
+function marginalGoToGame() {
+  m_attempts = [];
+  document.getElementById('m-attemptsLogCard').style.display = 'none';
+  document.getElementById('m-finishRow').style.display = 'none';
+  document.getElementById('m-resultBannerWrap').innerHTML = '';
+  document.getElementById('m-guess-Q').value = '';
+  document.getElementById('m-guess-Q').disabled = false;
+  document.getElementById('m-submitGuessBtn').disabled = false;
+  marginalRenderAttemptTracker();
+  marginalRenderProgress(3);
+  marginalShowScreen('m-screen-game');
+}
+
+function marginalRenderAttemptTracker() {
+  const wrap = document.getElementById('m-attemptTracker');
+  let html = '<div class="attempt-tracker-row">';
+  for (let i = 1; i <= M_MAX_ATTEMPTS; i++) {
+    let cls = 'attempt-chip';
+    let label = `Attempt ${i}`;
+    if (i <= m_attempts.length) { cls += ' used'; label = `#${i}: Q=${Math.round(m_attempts[i-1].Q).toLocaleString()}`; }
+    else if (i === m_attempts.length + 1) { cls += ' current'; label = `Attempt ${i} — your turn`; }
+    html += `<div class="${cls}">${label}</div>`;
+  }
+  html += '</div>';
+  wrap.innerHTML = html;
+}
+
+function marginalFindTierForQ(Q) {
+  const sorted = [...m_priceTierData]
+    .filter(isCompleteTier)
+    .sort((a, b) => a.breakpoint - b.breakpoint);
+
+  // Boundary convention: a quantity exactly AT a breakpoint belongs to the tier
+  // ENDING at that breakpoint (not the tier starting there). e.g. with tiers
+  // 0-5000, 5000-10000, 10000+:  Q=5000 -> tier "0-5000" (idx 0)
+  //                              Q=10000 -> tier "5000-10000" (idx 1)
+  //                              Q=10001 -> tier "10000+" (idx 2)
+  for (let i = 0; i < sorted.length; i++) {
+    const lo = sorted[i].breakpoint;
+    const hi = i < sorted.length - 1 ? sorted[i+1].breakpoint : Infinity;
+    const isLastTier = i === sorted.length - 1;
+    if (isLastTier) {
+      // Last (open-ended) tier: anything strictly greater than its own breakpoint qualifies.
+      if (Q > lo) return { tier: sorted[i], idx: i, sorted };
+    } else {
+      // All other tiers: (lo, hi] — i.e. Q > lo and Q <= hi.
+      if (Q > lo && Q <= hi) return { tier: sorted[i], idx: i, sorted };
+    }
+  }
+  // Fallback: quantity at or below the very first breakpoint (e.g. Q <= 0 boundary)
+  // still belongs to the first tier.
+  return { tier: sorted[0], idx: 0, sorted };
+}
+
+function marginalCalcCostAtQ(Q) {
+  const { tier, idx, sorted } = marginalFindTierForQ(Q);
+  const Ci = tier.marginalPrice;
+  let Vi = 0;
+  for (let i = 0; i < idx; i++) {
+    const qty = sorted[i+1].breakpoint - sorted[i].breakpoint;
+    Vi += qty * sorted[i].marginalPrice;
+  }
+  const matCost = Vi + (Q - tier.breakpoint) * Ci;
+  const ordCost = (mD / Q) * mS;
+  const hldCost = matCost * mh / 2;
+  const annMatCost = (mD / Q) * matCost;
+  const TC = ordCost + hldCost + annMatCost;
+  return { Q, Ci, ordCost, hldCost, annMatCost, TC };
+}
+
+function marginalSubmitGuess() {
+  if (m_attempts.length >= M_MAX_ATTEMPTS) return;
+  const Q = parseFloat(document.getElementById('m-guess-Q').value);
+  const errEl = document.getElementById('err-m-guess-Q');
+  const inputEl = document.getElementById('m-guess-Q');
+  if (isNaN(Q) || Q <= 0) {
+    inputEl.classList.add('error');
+    errEl.textContent = 'Enter a positive quantity.';
+    errEl.style.display = 'block';
+    return;
+  }
+  inputEl.classList.remove('error');
+  errEl.style.display = 'none';
+
+  const result = marginalCalcCostAtQ(Q);
+  const { Ci, ordCost, hldCost, annMatCost, TC } = result;
+  const { idx } = marginalFindTierForQ(Q);
+
+  const n = m_attempts.length + 1;
+  m_attempts.push({ n, Q, tierIdx: idx, Ci, ordCost, hldCost, annMatCost, TC });
+
+  document.getElementById('m-resultBannerWrap').innerHTML = `
+    <div class="result-banner valid">
+      <span class="rb-icon">📦</span>
+      <div class="rb-text">
+        <div class="rb-title">Q = ${Math.round(Q).toLocaleString()} units falls in the $${Ci.toFixed(2)} tier</div>
+        <div class="rb-detail">Ordering cost $${ordCost.toFixed(2)} · Holding cost $${hldCost.toFixed(2)} · Material cost $${annMatCost.toFixed(2)}</div>
+      </div>
+      <span class="rb-tc">$${TC.toFixed(2)}</span>
+    </div>
+  `;
+
+  marginalRenderAttemptTracker();
+  marginalRenderAttemptsLog('m-attemptsBody', false);
+  document.getElementById('m-attemptsLogCard').style.display = 'block';
+  document.getElementById('m-guess-Q').value = '';
+
+  if (m_attempts.length >= M_MAX_ATTEMPTS) {
+    document.getElementById('m-guess-Q').disabled = true;
+    document.getElementById('m-submitGuessBtn').disabled = true;
+    document.getElementById('m-finishRow').style.display = 'flex';
+  }
+}
+
+function marginalRenderAttemptsLog(tbodyId, showBest = false) {
+  const bestTC = Math.min(...m_attempts.map(a => a.TC));
+  document.getElementById(tbodyId).innerHTML = m_attempts.map(a => {
+    const isBest = showBest && a.TC === bestTC;
+    return `<tr class="${isBest ? 'best-row' : ''}">
+      <td>${isBest ? '<span class="crown">★</span> ' : ''}${a.n}</td>
+      <td>${Math.round(a.Q).toLocaleString()}</td>
+      <td>$${a.Ci.toFixed(2)}</td>
+      <td>$${a.ordCost.toFixed(2)}</td>
+      <td>$${a.hldCost.toFixed(2)}</td>
+      <td>$${a.annMatCost.toFixed(2)}</td>
+      <td>$${a.TC.toFixed(2)}</td>
+    </tr>`;
+  }).join('');
+}
+
+function marginalDisplayAnalysis() {
+  const sorted = [...m_priceTierData]
+    .filter(isCompleteTier)
+    .sort((a, b) => a.breakpoint - b.breakpoint);
+  const tbody = document.getElementById('m-resultsTable');
+  tbody.innerHTML = '';
+  m_calculationResults = [];
+
+  sorted.forEach((tier, idx) => {
+    const qi = tier.breakpoint;
+    const Ci = tier.marginalPrice;
+    
+    // Calculate cumulative cost up to this tier
+    let Vi = 0;
+    for (let i = 0; i < idx; i++) {
+      const qty = sorted[i+1].breakpoint - sorted[i].breakpoint;
+      Vi += qty * sorted[i].marginalPrice;
+    }
+
+    const num = 2 * mD * (mS + Vi - qi * Ci);
+    const denom = mh * Ci;
+    let Qi_prime = Math.sqrt(num / denom);
+
+    if (isNaN(Qi_prime) || !isFinite(Qi_prime)) Qi_prime = qi;
+
+    // Feasibility: the unconstrained EOQ (Q') must actually fall within this tier's
+    // own quantity range. Boundary convention (matches the guessing-game tier matcher
+    // and the All-Unit model): Q' exactly AT a breakpoint counts toward the tier
+    // ENDING there, not the tier starting there. If Q' falls outside its own range,
+    // this tier's price is not achievable at its natural EOQ, so we don't show a cost for it.
+    const nextBp = idx < sorted.length - 1 ? sorted[idx + 1].breakpoint : Infinity;
+    const isLastTier = idx === sorted.length - 1;
+    const feasible = isLastTier ? (Qi_prime > qi) : (Qi_prime > qi && Qi_prime <= nextBp);
+
+    let Qi_star = Qi_prime >= qi ? Qi_prime : qi;
+
+    const matCost = Vi + (Qi_star - qi) * Ci;
+    const ordCost = (mD / Qi_star) * mS;
+    const hldCost = matCost * mh / 2;
+    const annMatCost = (mD / Qi_star) * matCost;
+    const TC = ordCost + hldCost + annMatCost;
+
+    m_calculationResults.push({
+      tier: idx, qi, Ci, Vi,
+      Qi_prime, Qi_star, feasible,
+      matCost, ordCost, hldCost, annMatCost, TC
+    });
+
+    // Step 2 (Analysis) display now shows only the actual, unconstrained EOQ (Q').
+    // Q* (feasibility-clamped) and Total Cost are intentionally not shown here —
+    // the student must judge feasibility and compare costs themselves in the guessing round.
+    tbody.innerHTML += `
+      <tr>
+        <td>${idx}</td>
+        <td>${qi.toLocaleString()}</td>
+        <td>$${Ci.toFixed(2)}</td>
+        <td><strong>${Qi_prime.toFixed(0)}</strong></td>
+      </tr>
+    `;
+  });
+}
+
+function marginalStep3() {
+  marginalRenderProgress(4);
+  marginalShowScreen('m-screen-final');
+  marginalDisplayFinalResults();
+}
+
+function marginalDisplayFinalResults() {
+  const details = document.getElementById('m-calculationDetails');
+  details.innerHTML = '';
+
+  // Theoretical reference (textbook optimum) — only considered among FEASIBLE tiers,
+  // i.e. tiers where the unconstrained EOQ actually falls within that tier's own range.
+  let minCost = Infinity;
+  let optIdx = -1;
+  m_calculationResults.forEach((r, i) => {
+    if (r.feasible && r.TC < minCost) { minCost = r.TC; optIdx = i; }
+  });
+
+  // Build ONE unified table combining: each tier's own EOQ row (feasible or not),
+  // PLUS every internal boundary quantity between tiers. Same data/calculations as
+  // before — just rendered as a single table instead of separate step-boxes + table.
+  const sortedTiers = [...m_priceTierData].filter(isCompleteTier).sort((a,b) => a.breakpoint - b.breakpoint);
+
+  const rows = [];
+
+  // Tier EOQ rows (feasible -> full cost; infeasible -> EOQ shown, cost withheld)
+  m_calculationResults.forEach((r) => {
+    if (r.feasible) {
+      rows.push({
+        label: `EOQ for Tier ${r.tier}`, Q: r.Qi_prime, Ci: r.Ci,
+        ordCost: r.ordCost, hldCost: r.hldCost, annMatCost: r.annMatCost, TC: r.TC,
+        feasible: true,
+      });
+    } else {
+      rows.push({
+        label: `EOQ for Tier ${r.tier}`, Q: r.Qi_prime, Ci: r.Ci,
+        feasible: false,
+      });
+    }
+  });
+
+  // Boundary quantity rows (every breakpoint between tiers)
+  sortedTiers.forEach((t, i) => {
+    if (i > 0) {
+      const c = marginalCalcCostAtQ(t.breakpoint);
+      rows.push({
+        label: `Boundary qty (${t.breakpoint.toLocaleString()})`, Q: t.breakpoint, Ci: c.Ci,
+        ordCost: c.ordCost, hldCost: c.hldCost, annMatCost: c.annMatCost, TC: c.TC,
+        feasible: true,
+      });
+    }
+  });
+
+  rows.sort((a, b) => a.Q - b.Q);
+
+  const feasibleTCs = rows.filter(r => r.feasible).map(r => r.TC);
+  const minTC = feasibleTCs.length > 0 ? Math.min(...feasibleTCs) : null;
+
+  const tableRows = rows.map((r) => {
+    const isOpt = r.feasible && r.TC === minTC;
+    if (r.feasible) {
+      return `<tr style="${isOpt ? 'background: var(--gold-lt); font-weight: 700;' : ''}">
+        <td>${r.label}</td>
+        <td>${Math.round(r.Q).toLocaleString()}</td>
+        <td>$${r.Ci.toFixed(2)}</td>
+        <td>$${r.ordCost.toFixed(2)}</td>
+        <td>$${r.hldCost.toFixed(2)}</td>
+        <td>$${r.annMatCost.toFixed(2)}</td>
+        <td>$${r.TC.toFixed(2)}${isOpt ? ' <span class="crown">★</span>' : ''}</td>
+      </tr>`;
+    } else {
+      return `<tr style="opacity: 0.65;">
+        <td>${r.label}</td>
+        <td>${Math.round(r.Q).toLocaleString()}</td>
+        <td>$${r.Ci.toFixed(2)}</td>
+        <td colspan="4" style="color: var(--coral); font-style: italic;">Not achievable — EOQ falls outside this tier's own range. Total cost not shown.</td>
+      </tr>`;
+    }
+  }).join('');
+
+  details.innerHTML = `
+    <div class="results-table-wrap">
+      <table>
+        <thead><tr><th>Quantity tested</th><th>Q</th><th>Price</th><th>Order Cost</th><th>Hold Cost</th><th>Material Cost</th><th>Total Cost</th></tr></thead>
+        <tbody>${tableRows}</tbody>
+      </table>
+    </div>
+    <p style="font-size: 0.78rem; color: #6B6457; margin-top: 0.75rem;">The cheapest feasible option overall is highlighted with ★.</p>
+  `;
+
+  // Render the student's attempt log (mirrors Model 1's "Your Attempts" table)
+  if (m_attempts.length > 0) {
+    const bestTC = Math.min(...m_attempts.map(a => a.TC));
+    document.getElementById('m-finalAttemptsBody').innerHTML = m_attempts.map(a => {
+      const isBest = a.TC === bestTC;
+      return `<tr class="${isBest ? 'best-row' : ''}">
+        <td>${isBest ? '<span class="crown">★</span> ' : ''}${a.n}</td>
+        <td>${Math.round(a.Q).toLocaleString()}</td>
+        <td>$${a.Ci.toFixed(2)}</td>
+        <td>$${a.ordCost.toFixed(2)}</td>
+        <td>$${a.hldCost.toFixed(2)}</td>
+        <td>$${a.annMatCost.toFixed(2)}</td>
+        <td>$${a.TC.toFixed(2)}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  // Student's best attempt from the guessing game is the headline result.
+  if (m_attempts.length > 0) {
+    const best = m_attempts.reduce((a,b) => a.TC < b.TC ? a : b);
+    document.getElementById('m-finalWinnerText').textContent = `Attempt #${best.n} wins!`;
+    document.getElementById('m-optimalQuantity').textContent = Math.round(best.Q).toLocaleString();
+    document.getElementById('m-optimalPrice').textContent = '$' + best.Ci.toFixed(2);
+    document.getElementById('m-optimalCost').textContent = '$' + best.TC.toFixed(2);
+    document.getElementById('m-optimalOrders').textContent = (mD / best.Q).toFixed(2);
+
+    let decisionHTML = `Your best attempt (#${best.n}): order ${Math.round(best.Q).toLocaleString()} units at $${best.Ci.toFixed(2)}/unit for an annual cost of $${best.TC.toFixed(2)}.`;
+    if (optIdx >= 0) {
+      const opt = m_calculationResults[optIdx];
+      decisionHTML += `<br><br><strong>For reference</strong> — the theoretical optimum across all tiers is ${opt.Qi_star.toFixed(0)} units at $${opt.Ci.toFixed(2)}/unit, costing $${opt.TC.toFixed(2)}/year.`;
+    }
+    document.getElementById('m-decisionText').innerHTML = decisionHTML;
+  } else if (optIdx >= 0) {
+    // Fallback if student somehow reached this screen without any attempts
+    const opt = m_calculationResults[optIdx];
+    document.getElementById('m-finalWinnerText').textContent = 'No attempts logged';
+    document.getElementById('m-optimalQuantity').textContent = opt.Qi_star.toFixed(0);
+    document.getElementById('m-optimalPrice').textContent = '$' + opt.Ci.toFixed(2);
+    document.getElementById('m-optimalCost').textContent = '$' + opt.TC.toFixed(2);
+    document.getElementById('m-optimalOrders').textContent = (mD / opt.Qi_star).toFixed(2);
+    document.getElementById('m-decisionText').textContent =
+      `No attempts were logged. Theoretical optimum: ${opt.Qi_star.toFixed(0)} units at $${opt.Ci.toFixed(2)}/unit, cost $${opt.TC.toFixed(2)}.`;
+  }
+}
+
+function confirmResetMarginal() {
+  if (confirm('Reset this model? Your current setup and attempts will be cleared, and the next attempt will start fresh.')) {
+    marginalRestart();
+  }
+}
+
+function marginalRestart() {
+  mD = 0; mS = 0; mh = 0;
+  m_priceTierData = [];
+  m_calculationResults = [];
+  m_attempts = [];
+
+  // Clear setup screen inputs (blank, not fixed sample defaults)
+  document.getElementById('m-D').value = '';
+  document.getElementById('m-S').value = '';
+  document.getElementById('m-h').value = '';
+
+  // Re-seed a single blank tier (consistent with first-load behavior)
+  marginalInitSampleData();
+
+  // Clear analysis (Step 3) screen leftovers
+  const resultsTable = document.getElementById('m-resultsTable');
+  if (resultsTable) resultsTable.innerHTML = '';
+
+  // Clear game (Step 4) screen leftovers
+  const guessInput = document.getElementById('m-guess-Q');
+  if (guessInput) { guessInput.value = ''; guessInput.disabled = false; guessInput.classList.remove('error'); }
+  const submitBtn = document.getElementById('m-submitGuessBtn');
+  if (submitBtn) submitBtn.disabled = false;
+  const resultBanner = document.getElementById('m-resultBannerWrap');
+  if (resultBanner) resultBanner.innerHTML = '';
+  const attemptsLogCard = document.getElementById('m-attemptsLogCard');
+  if (attemptsLogCard) attemptsLogCard.style.display = 'none';
+  const attemptsBody = document.getElementById('m-attemptsBody');
+  if (attemptsBody) attemptsBody.innerHTML = '';
+  const finishRow = document.getElementById('m-finishRow');
+  if (finishRow) finishRow.style.display = 'none';
+  const attemptTracker = document.getElementById('m-attemptTracker');
+  if (attemptTracker) attemptTracker.innerHTML = '';
+
+  // Clear final screen leftovers
+  const calcDetails = document.getElementById('m-calculationDetails');
+  if (calcDetails) calcDetails.innerHTML = '';
+  const finalAttemptsBody = document.getElementById('m-finalAttemptsBody');
+  if (finalAttemptsBody) finalAttemptsBody.innerHTML = '';
+  const finalWinnerText = document.getElementById('m-finalWinnerText');
+  if (finalWinnerText) finalWinnerText.textContent = '—';
+  const decisionText = document.getElementById('m-decisionText');
+  if (decisionText) decisionText.textContent = '—';
+
+  marginalRenderProgress(0);
+  marginalShowScreen('m-screen-setup');
+}
+
+// ════════════════════════════════════════════════════════════════
+// INIT
+// ════════════════════════════════════════════════════════════════
+document.addEventListener('DOMContentLoaded', () => {
+  renderProgress(0);
+  renderTiers();
+  marginalInitSampleData();
+  marginalRenderProgress(0);
+});
+</script>
+
+</body>
+</html>
